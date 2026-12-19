@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de gastos</title>
+<style>
+  :root { --fondo:#f5f7f6; --carta:#fff; --texto:#1b2421; --suave:#66726d; --borde:#e1e7e4; --acento:#0b7a55; --mal:#c93c3c; --ok:#0b7a55; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--fondo); color:var(--texto); }
+  nav { display:flex; gap:4px; padding:14px 20px; background:#fff; border-bottom:1px solid var(--borde); position:sticky; top:0; z-index:5; flex-wrap:wrap; align-items:center; }
+  nav b { margin-right:14px; font-size:17px; }
+  nav button { background:none; border:0; color:var(--suave); padding:8px 12px; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; }
+  nav button.activo { background:#e3f3ec; color:var(--acento); }
+  nav select { margin-left:auto; width:auto; }
+  main { max-width:1040px; margin:auto; padding:20px; }
+  .carta { background:var(--carta); border:1px solid var(--borde); border-radius:12px; padding:18px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:19px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--suave); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--borde); border-radius:8px; font:inherit; background:#fff; color:inherit; }
+  .b { border:0; border-radius:8px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; background:var(--acento); color:#fff; }
+  .sec { background:#e3f3ec; color:var(--acento); }
+  .x { background:none; border:0; color:var(--mal); cursor:pointer; font:inherit; font-weight:600; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+  .kpi { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:14px; }
+  .kpi span { color:var(--suave); font-size:13px; font-weight:600; } .kpi b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; align-items:end; }
+  @media (max-width:760px){ .kpis,.g2,.g4 { grid-template-columns:1fr 1fr; } }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:7px 6px; border-bottom:1px solid var(--borde); text-align:left; font-size:14px; }
+  th { color:var(--suave); font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
+  td.n, th.n { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  td select { padding:4px 6px; font-size:13px; }
+  .neg { color:var(--texto); } .pos { color:var(--ok); }
+  .fila { display:flex; align-items:center; gap:10px; padding:7px 0; }
+  .punto { width:12px; height:12px; border-radius:3px; flex:none; }
+  .barra { height:10px; background:#edf1ef; border-radius:9px; overflow:hidden; flex:1; }
+  .barra i { display:block; height:100%; border-radius:9px; }
+  .pasado { color:var(--mal); font-weight:700; }
+  .aviso { background:#fff8e6; border:1px solid #f3d48a; color:#7a5a00; padding:10px 12px; border-radius:8px; font-size:14px; margin-bottom:10px; }
+  .vacio { color:var(--suave); text-align:center; padding:24px; }
+  .zona { border:2px dashed var(--borde); border-radius:12px; padding:28px; text-align:center; color:var(--suave); cursor:pointer; }
+  .zona.encima { border-color:var(--acento); background:#f0faf5; }
+  .oculto { display:none !important; }
+  canvas { width:100%; display:block; }
+</style>
+</head>
+<body>
+<nav>
+  <b>💶 Gastos</b>
+  <button data-v="resumen" class="activo">Resumen</button>
+  <button data-v="movs">Movimientos</button>
+  <button data-v="importar">Importar</button>
+  <button data-v="ajustes">Categorías y presupuesto</button>
+  <select id="mes"></select>
+</nav>
+<main>
+  <!-- RESUMEN -->
+  <section id="v-resumen">
+    <div id="alertas"></div>
+    <div class="kpis">
+      <div class="kpi"><span>Ingresos</span><b id="k-ing" class="pos">0</b></div>
+      <div class="kpi"><span>Gastos</span><b id="k-gas">0</b></div>
+      <div class="kpi"><span>Ahorro</span><b id="k-aho">0</b></div>
+      <div class="kpi"><span>Presupuesto usado</span><b id="k-pre">—</b></div>
+    </div>
+    <div class="g2">
+      <div class="carta"><h2>Gastos por categoría</h2><div id="porCat"></div></div>
+      <div class="carta"><h2>Últimos 6 meses</h2><canvas id="graf" height="260"></canvas>
+        <div style="display:flex;gap:14px;font-size:13px;color:var(--suave);margin-top:6px"><span><i class="punto" style="display:inline-block;background:#0b7a55"></i> Ingresos</span><span><i class="punto" style="display:inline-block;background:#e8590c"></i> Gastos</span></div></div>
+    </div>
+    <div class="carta"><h2>Dónde más gastas este mes</h2><div id="top"></div></div>
+  </section>
+
+  <!-- MOVIMIENTOS -->
+  <section id="v-movs" class="oculto">
+    <div class="carta">
+      <h2>Añadir a mano</h2>
+      <div class="g4">
+        <div><label>Fecha</label><input id="m-fecha" type="date"></div>
+        <div><label>Concepto</label><input id="m-concepto" placeholder="Mercadona"></div>
+        <div><label>Importe (− gasto, + ingreso)</label><input id="m-imp" type="number" step="0.01" placeholder="-23.50"></div>
+        <div><button class="b" id="m-add" style="width:100%">Añadir</button></div>
+      </div>
+    </div>
+    <div class="carta">
+      <h2>Movimientos del mes</h2>
+      <input id="buscar" placeholder="Buscar concepto…" style="margin-bottom:10px">
+      <div id="tabla"></div>
+      <p style="color:var(--suave);font-size:13px">Si cambias la categoría de un movimiento, se crea una regla y los movimientos parecidos se clasifican igual a partir de ahora.</p>
+    </div>
+  </section>
+
+  <!-- IMPORTAR -->
+  <section id="v-importar" class="oculto">
+    <div class="carta">
+      <h2>Importar movimientos del banco</h2>
+      <p style="margin-top:0;color:var(--suave)">Descarga los movimientos desde la web de tu banco en <b>CSV</b> (si solo te deja Excel, ábrelo y usa <i>Guardar como → CSV</i>). El archivo se lee aquí mismo, en tu ordenador: no se sube a ningún sitio.</p>
+      <label class="zona" id="zona">📄 Arrastra aquí el archivo CSV o pulsa para elegirlo<input type="file" id="archivo" accept=".csv,.txt" class="oculto"></label>
+    </div>
+    <div class="carta oculto" id="mapeo">
+      <h2>¿Qué es cada columna?</h2>
+      <div class="g4">
+        <div><label>Fecha</label><select id="c-fecha"></select></div>
+        <div><label>Concepto</label><select id="c-concepto"></select></div>
+        <div><label>Importe</label><select id="c-imp"></select></div>
+        <div><label>Formato de fecha</label><select id="c-ffmt"><option value="dmy">día/mes/año</option><option value="ymd">año-mes-día</option><option value="mdy">mes/día/año</option></select></div>
+      </div>
+      <div id="vista" style="margin-top:14px;overflow:auto"></div>
+      <div style="margin-top:14px;display:flex;gap:8px"><button class="b" id="confirmar">Importar</button><button class="b sec" id="cancelar">Cancelar</button></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="v-ajustes" class="oculto">
+    <div class="carta">
+      <h2>Presupuesto mensual por categoría</h2>
+      <div id="presu"></div>
+    </div>
+    <div class="carta">
+      <h2>Reglas automáticas</h2>
+      <p style="margin-top:0;color:var(--suave)">Si el concepto contiene la palabra, va a esa categoría. Las tuyas van primero.</p>
+      <div class="g4"><div><label>Si el concepto contiene…</label><input id="r-txt" placeholder="gimnasio"></div><div><label>Categoría</label><select id="r-cat"></select></div><div><button class="b" id="r-add" style="width:100%">Añadir regla</button></div><div></div></div>
+      <div id="reglas" style="margin-top:12px"></div>
+    </div>
+    <div class="carta">
+      <h2>Datos</h2>
+      <button class="b sec" id="backup">⬇ Copia de seguridad</button>
+      <label class="b sec" style="display:inline-block;margin:0;color:var(--acento);font-size:15px;cursor:pointer">⬆ Restaurar<input type="file" id="restore" accept=".json" class="oculto"></label>
+      <button class="b sec" id="exportar">⬇ Exportar movimientos (.csv)</button>
+      <button class="x" id="borrarTodo">Borrar todos los movimientos</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLAVE = 'control-gastos-v1';
+const CATS = {
+  'Supermercado': '#2f9e44', 'Restaurantes': '#e8590c', 'Transporte': '#1971c2', 'Ocio': '#ae3ec9', 'Compras': '#d6336c',
+  'Suscripciones': '#7048e8', 'Casa y facturas': '#f59f00', 'Salud': '#0ca678', 'Educación': '#4263eb', 'Efectivo': '#868e96',
+  'Transferencias': '#495057', 'Ingresos': '#0b7a55', 'Otros': '#adb5bd'
+};
+// palabras típicas de los extractos de bancos españoles
+const REGLAS_BASE = [
+  ['mercadona|carrefour|lidl|aldi|dia %|dia supermerc|alcampo|eroski|consum|hipercor|el corte ingles super|ahorramas|bonpreu|caprabo|supercor|spar', 'Supermercado'],
+  ['mcdonald|burger king|telepizza|domino|kfc|glovo|just eat|uber eats|restaurante|bar |cafeter|starbucks|100 montaditos|vips|tgb|foster', 'Restaurantes'],
+  ['renfe|metro|emt|tmb|bus|cabify|uber|bolt|blablacar|repsol|cepsa|galp|bp |shell|gasolin|parking|peaje|bicing|alsa|iryo|ouigo|vueling|ryanair|iberia', 'Transporte'],
+  ['cine|yelmo|cinesa|steam|playstation|xbox|nintendo|ticketmaster|entradas|concierto|bowling|museo', 'Ocio'],
+  ['amazon|amzn|aliexpress|shein|zara|primark|h&m|pull&bear|bershka|decathlon|mediamarkt|fnac|ikea|temu|wallapop|vinted', 'Compras'],
+  ['netflix|spotify|hbo|max.com|disney|prime video|youtube premium|apple.com|icloud|google one|chatgpt|openai|claude|anthropic|elevenlabs|movistar\\+|dazn|twitch', 'Suscripciones'],
+  ['iberdrola|endesa|naturgy|holaluz|repsol luz|agua|canal de isabel|alquiler|comunidad|movistar|vodafone|orange|digi|yoigo|masmovil|pepephone|lowi|simyo|seguro|mapfre|mutua', 'Casa y facturas'],
+  ['farmacia|clinica|dentist|hospital|optica|sanitas|adeslas|fisioterap', 'Salud'],
+  ['universidad|matricula|academia|libreria|udemy|coursera|domestika|papeleria', 'Educación'],
+  ['cajero|retirada|reintegro|atm', 'Efectivo'],
+  ['bizum|transferencia|traspaso', 'Transferencias'],
+  ['nomina|nómina|salario|beca|devolucion|reembolso|abono', 'Ingresos']
+];
+let db = { movs: [], reglas: [], presu: {} };
+try { db = Object.assign(db, JSON.parse(localStorage.getItem(CLAVE) || '{}')); } catch (e) {}
+const guardar = () => localStorage.setItem(CLAVE, JSON.stringify(db));
+const eur = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const r2 = n => Math.round(n * 100) / 100;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nombreMes = k => { const [y, m] = k.split('-'); return `${MESES[+m - 1]} ${y}`; };
+
+// ---------- categorización ----------
+function categorizar(concepto, importe) {
+  const c = norm(concepto);
+  for (const r of db.reglas) if (c.includes(norm(r.txt))) return r.cat;
+  for (const [pat, cat] of REGLAS_BASE) if (pat.split('|').some(p => c.includes(norm(p)))) return cat === 'Ingresos' && importe < 0 ? 'Otros' : cat;
+  return importe > 0 ? 'Ingresos' : 'Otros';
+}
+
+// ---------- navegación y mes ----------
+let vista = 'resumen';
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => ver(b.dataset.v));
+function ver(v) {
+  vista = v;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('activo', b.dataset.v === v));
+  ['resumen', 'movs', 'importar', 'ajustes'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
+  pintar();
+}
+function meses() {
+  const s = new Set(db.movs.map(m => m.fecha.slice(0, 7)));
+  const h = new Date(); s.add(`${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}`);
+  return [...s].sort().reverse();
+}
+function rellenarMeses() { const v = $('mes').value; $('mes').innerHTML = meses().map(k => `<option value="${k}">${nombreMes(k)}</option>`).join(''); if (v && meses().includes(v)) $('mes').value = v; }
+$('mes').onchange = () => pintar();
+function pintar() {
+  rellenarMeses();
+  if (vista === 'resumen') pintarResumen();
+  if (vista === 'movs') pintarMovs();
+  if (vista === 'ajustes') pintarAjustes();
+}
+
+// ---------- resumen ----------
+const esGasto = m => m.imp < 0 && m.cat !== 'Transferencias';
+const esIngreso = m => m.imp > 0 && m.cat !== 'Transferencias';
+function pintarResumen() {
+  const k = $('mes').value, ms = db.movs.filter(m => m.fecha.startsWith(k));
+  const ing = r2(ms.filter(esIngreso).reduce((s, m) => s + m.imp, 0)) + 0, gas = r2(-ms.filter(esGasto).reduce((s, m) => s + m.imp, 0)) + 0;
+  $('k-ing').textContent = eur(ing); $('k-gas').textContent = eur(gas);
+  $('k-aho').textContent = eur(r2(ing - gas)); $('k-aho').className = ing - gas >= 0 ? 'pos' : 'pasado';
+  const totalPresu = Object.values(db.presu).reduce((s, v) => s + (+v || 0), 0);
+  $('k-pre').textContent = totalPresu ? Math.round(gas / totalPresu * 100) + ' %' : '—';
+  $('k-pre').className = totalPresu && gas > totalPresu ? 'pasado' : '';
+  // por categoría
+  const porCat = {}; ms.filter(esGasto).forEach(m => porCat[m.cat] = (porCat[m.cat] || 0) - m.imp);
+  const filas = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...filas.map(f => Math.max(f[1], +db.presu[f[0]] || 0)));
+  $('porCat').innerHTML = filas.length ? filas.map(([c, v]) => {
+    const p = +db.presu[c] || 0, pasa = p && v > p;
+    return `<div class="fila"><i class="punto" style="background:${CATS[c] || '#999'}"></i><span style="width:120px">${c}</span>
+      <div class="barra"><i style="width:${v / max * 100}%;background:${pasa ? 'var(--mal)' : CATS[c] || '#999'}"></i></div>
+      <span class="${pasa ? 'pasado' : ''}" style="width:150px;text-align:right;font-variant-numeric:tabular-nums">${eur(r2(v))}${p ? ` <small style="color:var(--suave);font-weight:400">/ ${eur(p)}</small>` : ''}</span></div>`;
+  }).join('') : '<div class="vacio">No hay gastos este mes. Ve a <b>Importar</b>.</div>';
+  // alertas de presupuesto
+  const al = Object.entries(db.presu).filter(([c, p]) => +p && (porCat[c] || 0) >= +p * 0.8).map(([c, p]) => {
+    const v = porCat[c] || 0;
+    return `<div class="aviso">${v > p ? '🔴' : '🟡'} <b>${c}</b>: llevas ${eur(r2(v))} de ${eur(+p)} (${Math.round(v / p * 100)} %)${v > p ? ' — te has pasado.' : '.'}</div>`;
+  });
+  $('alertas').innerHTML = al.join('');
+  // top conceptos
+  const porConc = {}; ms.filter(esGasto).forEach(m => { const c = m.concepto.replace(/\s+\d[\d\s/.-]*$/, '').trim().slice(0, 40); porConc[c] = (porConc[c] || 0) - m.imp; });
+  const top = Object.entries(porConc).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $('top').innerHTML = top.length ? `<table><tbody>${top.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${eur(r2(v))}</td></tr>`).join('')}</tbody></table>` : '<div class="vacio">—</div>';
+  dibujarGrafico(k);
+}
+function dibujarGrafico(k) {
+  const cv = $('graf'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = 260;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const [y, m] = k.split('-').map(Number), claves = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); claves.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); }
+  const datos = claves.map(c => { const ms = db.movs.filter(x => x.fecha.startsWith(c)); return [ms.filter(esIngreso).reduce((s, x) => s + x.imp, 0), -ms.filter(esGasto).reduce((s, x) => s + x.imp, 0)]; });
+  const max = Math.max(1, ...datos.flat()) * 1.1, base = H - 28, alto = base - 10, ancho = W / 6;
+  g.strokeStyle = '#e1e7e4'; g.fillStyle = '#66726d'; g.font = '11px system-ui'; g.textAlign = 'right';
+  for (let i = 0; i <= 3; i++) { const yy = base - alto * i / 3; g.beginPath(); g.moveTo(40, yy); g.lineTo(W, yy); g.stroke(); g.fillText(Math.round(max * i / 3) + ' €', 36, yy + 4); }
+  g.textAlign = 'center';
+  datos.forEach(([ing, gas], i) => {
+    const x = 40 + (W - 40) / 6 * i + (W - 40) / 12, bw = Math.min(22, (W - 40) / 16);
+    g.fillStyle = '#0b7a55'; g.fillRect(x - bw - 2, base - ing / max * alto, bw, ing / max * alto);
+    g.fillStyle = '#e8590c'; g.fillRect(x + 2, base - gas / max * alto, bw, gas / max * alto);
+    g.fillStyle = claves[i] === k ? '#1b2421' : '#66726d'; g.font = (claves[i] === k ? 'bold ' : '') + '12px system-ui';
+    g.fillText(MESES[+claves[i].slice(5) - 1].slice(0, 3), x, H - 8);
+  });
+}
+window.addEventListener('resize', () => vista === 'resumen' && dibujarGrafico($('mes').value));
+
+// ---------- movimientos ----------
+function pintarMovs() {
+  const k = $('mes').value, q = norm($('buscar').value);
+  const ms = db.movs.filter(m => m.fecha.startsWith(k) && norm(m.concepto).includes(q)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const opts = c => Object.keys(CATS).map(x => `<option ${x === c ? 'selected' : ''}>${x}</option>`).join('');
+  $('tabla').innerHTML = ms.length ? `<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th class="n">Importe</th><th></th></tr></thead><tbody>${
+    ms.map(m => `<tr><td>${m.fecha.split('-').reverse().join('/')}</td><td>${esc(m.concepto)}</td>
+      <td><select data-cat="${m.id}">${opts(m.cat)}</select></td><td class="n ${m.imp > 0 ? 'pos' : ''}">${eur(m.imp)}</td>
+      <td class="n"><button class="x" data-borrar="${m.id}">✕</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio">No hay movimientos.</div>';
+}
+$('buscar').oninput = pintarMovs;
+$('tabla').onchange = e => {
+  const id = e.target.dataset.cat; if (!id) return;
+  const m = db.movs.find(x => x.id === id), cat = e.target.value; m.cat = cat;
+  // regla: primera palabra significativa del concepto
+  // la palabra más larga que no sea genérica (en "COMPRA TARJ. MERCADONA MADRID" → "mercadona")
+  const genericas = /^(compra|compras|pago|pagos|tarj|tarjeta|recibo|transferencia|transf|cargo|operacion|fecha|madrid|barcelona|valencia|sevilla|espana|online|internet|com|www|bizum)$/;
+  const clave = norm(m.concepto).replace(/[^a-z0-9ñ ]/g, ' ').split(/\s+/).filter(w => w.length > 3 && !/^\d+$/.test(w) && !genericas.test(w))
+    .sort((a, b) => b.length - a.length)[0];
+  if (clave && !db.reglas.some(r => r.txt === clave)) {
+    db.reglas.unshift({ txt: clave, cat });
+    db.movs.forEach(x => { if (norm(x.concepto).includes(clave)) x.cat = cat; });
+  }
+  guardar(); pintarMovs();
+};
+$('tabla').onclick = e => { const id = e.target.dataset.borrar; if (!id) return; db.movs = db.movs.filter(m => m.id !== id); guardar(); pintarMovs(); };
+$('m-fecha').valueAsDate = new Date();
+$('m-add').onclick = () => {
+  const fecha = $('m-fecha').value, concepto = $('m-concepto').value.trim(), imp = parseFloat($('m-imp').value);
+  if (!fecha || !concepto || !imp) return alert('Rellena fecha, concepto e importe (negativo si es un gasto).');
+  db.movs.push({ id: crypto.randomUUID(), fecha, concepto, imp: r2(imp), cat: categorizar(concepto, imp) });
+  guardar(); $('m-concepto').value = ''; $('m-imp').value = ''; $('mes').value = fecha.slice(0, 7); pintar();
+};
+
+// ---------- importar CSV ----------
+let filasCSV = [];
+function parseCSV(txt) {
+  txt = txt.replace(/^\ufeff/, '');
+  const primera = txt.split(/\r?\n/).find(l => l.trim()) || '';
+  const sep = [';', '\t', ','].sort((a, b) => primera.split(b).length - primera.split(a).length)[0];
+  const filas = []; let fila = [], campo = '', comillas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (comillas) { if (ch === '"') { if (txt[i + 1] === '"') { campo += '"'; i++; } else comillas = false; } else campo += ch; }
+    else if (ch === '"') comillas = true;
+    else if (ch === sep) { fila.push(campo.trim()); campo = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; fila.push(campo.trim()); if (fila.some(c => c)) filas.push(fila); fila = []; campo = ''; }
+    else campo += ch;
+  }
+  fila.push(campo.trim()); if (fila.some(c => c)) filas.push(fila);
+  return filas;
+}
+function numero(s) {
+  s = String(s).replace(/[€\s]/g, '').replace(/^\((.*)\)$/, '-$1');
+  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, '');
+  return parseFloat(s);
+}
+function fecha(s, fmt) {
+  const p = String(s).trim().split(/[\/\-. ]/).map(Number); if (p.length < 3 || p.some(isNaN)) return null;
+  let [d, m, y] = fmt === 'ymd' ? [p[2], p[1], p[0]] : fmt === 'mdy' ? [p[1], p[0], p[2]] : p;
+  if (y < 100) y += 2000; if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+async function leerArchivo(f) {
+  const buf = await f.arrayBuffer();
+  let txt = new TextDecoder('utf-8').decode(buf);
+  if (txt.includes('\ufffd')) txt = new TextDecoder('windows-1252').decode(buf);   // muchos bancos exportan en ANSI
+  const todas = parseCSV(txt);
+  // la cabecera es la primera fila con 3+ columnas a la que sigue una fila con fecha
+  const ini = todas.findIndex((r, i) => r.length >= 3 && todas[i + 1] && todas[i + 1].some(c => /^\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}$/.test(c)));
+  if (ini < 0) return alert('No encuentro movimientos con fecha en este archivo. ¿Es el CSV de movimientos del banco?');
+  const cab = todas[ini]; filasCSV = todas.slice(ini + 1).filter(r => r.length >= cab.length - 1);
+  const opts = cab.map((c, i) => `<option value="${i}">${esc(c || 'Columna ' + (i + 1))}</option>`).join('');
+  ['c-fecha', 'c-concepto', 'c-imp'].forEach(id => $(id).innerHTML = opts);
+  const busca = re => Math.max(0, cab.findIndex(c => re.test(norm(c))));
+  $('c-fecha').value = busca(/fecha|date|f\. ?valor|f\. ?oper/); $('c-concepto').value = busca(/concepto|descrip|detalle|movimiento|comercio/);
+  $('c-imp').value = busca(/importe|cantidad|amount|euros|cargo/);
+  const ej = filasCSV[0]?.[+$('c-fecha').value] || ''; $('c-ffmt').value = /^\d{4}/.test(ej) ? 'ymd' : 'dmy';
+  $('mapeo').classList.remove('oculto'); vistaPrevia();
+}
+function convertir() {
+  const fi = +$('c-fecha').value, ci = +$('c-concepto').value, ii = +$('c-imp').value, fmt = $('c-ffmt').value;
+  return filasCSV.map(r => ({ fecha: fecha(r[fi], fmt), concepto: (r[ci] || '').replace(/\s+/g, ' '), imp: r2(numero(r[ii])) })).filter(m => m.fecha && !isNaN(m.imp) && m.imp !== 0);
+}
+function vistaPrevia() {
+  const ms = convertir();
+  $('vista').innerHTML = `<p style="margin:0 0 6px"><b>${ms.length}</b> movimientos válidos. Así quedarán los primeros:</p><table><tbody>${
+    ms.slice(0, 5).map(m => `<tr><td>${m.fecha}</td><td>${esc(m.concepto)}</td><td>${categorizar(m.concepto, m.imp)}</td><td class="n">${eur(m.imp)}</td></tr>`).join('')}</tbody></table>`;
+}
+['c-fecha', 'c-concepto', 'c-imp', 'c-ffmt'].forEach(id => $(id).onchange = vistaPrevia);
+$('archivo').onchange = e => { if (e.target.files[0]) leerArchivo(e.target.files[0]); e.target.value = ''; };
+const zona = $('zona');
+zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
+zona.ondragleave = () => zona.classList.remove('encima');
+zona.ondrop = e => { e.preventDefault(); zona.classList.remove('encima'); if (e.dataTransfer.files[0]) leerArchivo(e.dataTransfer.files[0]); };
+$('cancelar').onclick = () => $('mapeo').classList.add('oculto');
+$('confirmar').onclick = () => {
+  const nuevos = convertir(); let dup = 0;
+  const firma = m => `${m.fecha}|${m.imp}|${norm(m.concepto)}`;
+  const existentes = new Set(db.movs.map(firma));
+  nuevos.forEach(m => { if (existentes.has(firma(m))) { dup++; return; } existentes.add(firma(m)); db.movs.push({ id: crypto.randomUUID(), ...m, cat: categorizar(m.concepto, m.imp) }); });
+  guardar(); $('mapeo').classList.add('oculto');
+  alert(`Importados ${nuevos.length - dup} movimientos${dup ? ` (${dup} ya estaban y no se han duplicado)` : ''}.`);
+  const ult = nuevos.map(m => m.fecha).sort().pop(); rellenarMeses(); if (ult) $('mes').value = ult.slice(0, 7); ver('resumen');
+};
+
+// ---------- ajustes ----------
+function pintarAjustes() {
+  $('presu').innerHTML = `<div class="g4">${Object.keys(CATS).filter(c => !['Ingresos', 'Transferencias'].includes(c)).map(c =>
+    `<div><label><i class="punto" style="display:inline-block;background:${CATS[c]}"></i> ${c}</label><input type="number" min="0" step="10" data-presu="${c}" value="${db.presu[c] || ''}" placeholder="Sin límite"></div>`).join('')}</div>`;
+  $('r-cat').innerHTML = Object.keys(CATS).map(c => `<option>${c}</option>`).join('');
+  $('reglas').innerHTML = db.reglas.length ? `<table><tbody>${db.reglas.map((r, i) => `<tr><td>"${esc(r.txt)}"</td><td>→ ${r.cat}</td><td class="n"><button class="x" data-regla="${i}">Quitar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio">Sin reglas propias todavía.</div>';
+}
+$('presu').oninput = e => { const c = e.target.dataset.presu; if (!c) return; const v = +e.target.value; if (v > 0) db.presu[c] = v; else delete db.presu[c]; guardar(); };
+$('r-add').onclick = () => {
+  const txt = norm($('r-txt').value.trim()); if (!txt) return;
+  db.reglas.unshift({ txt, cat: $('r-cat').value });
+  db.movs.forEach(m => { if (norm(m.concepto).includes(txt)) m.cat = $('r-cat').value; });
+  guardar(); $('r-txt').value = ''; pintarAjustes();
+};
+$('reglas').onclick = e => { const i = e.target.dataset.regla; if (i === undefined) return; db.reglas.splice(+i, 1); guardar(); pintarAjustes(); };
+const bajar = (n, c, t) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: t })); a.download = n; a.click(); };
+$('backup').onclick = () => bajar('gastos-copia.json', JSON.stringify(db, null, 2), 'application/json');
+$('exportar').onclick = () => bajar('movimientos.csv', '\ufeffFecha;Concepto;Categoría;Importe\r\n' + db.movs.slice().sort((a, b) => a.fecha.localeCompare(b.fecha))
+  .map(m => [m.fecha.split('-').reverse().join('/'), `"${m.concepto.replace(/"/g, '""')}"`, m.cat, m.imp.toFixed(2).replace('.', ',')].join(';')).join('\r\n'), 'text/csv');
+$('restore').onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(d.movs)) throw 0; db = Object.assign({ movs: [], reglas: [], presu: {} }, d); guardar(); pintar(); alert('Restaurado.'); } catch { alert('Archivo no válido.'); } e.target.value = ''; };
+$('borrarTodo').onclick = () => { if (confirm(`¿Borrar los ${db.movs.length} movimientos? Las reglas y el presupuesto se quedan.`)) { db.movs = []; guardar(); pintar(); } };
+
+ver('resumen');
+</script>
+</body>
+</html>
